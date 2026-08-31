@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>물의 가열·냉각 곡선 가상실험실</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;600;700;900&display=swap');
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+        .btn-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            transition: all 0.15s ease;
+        }
+        .btn-shadow:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col justify-between p-2 md:p-4">
+
+    <!-- Header -->
+    <header class="max-w-7xl w-full mx-auto flex flex-wrap justify-between items-center bg-slate-800/90 p-3 md:p-4 rounded-xl border border-slate-700 shadow-lg mb-3 gap-3">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-blue-600 rounded-lg text-white">
+                <i class="fa-solid fa-flask-vial text-xl md:text-2xl"></i>
+            </div>
+            <div>
+                <h1 class="text-lg md:text-xl font-bold text-white tracking-wide" id="appTitle">물의 가열·냉각 곡선 가상실험실</h1>
+                <p class="text-xs text-slate-400">온도 변화와 상태 변화(고체-액체-기체) 및 입자 운동 이해</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Mode Switcher -->
+            <div class="flex bg-slate-900/80 p-1 rounded-lg border border-slate-700 text-xs md:text-sm">
+                <button id="modeHeatingBtn" onclick="switchMode('heating')" class="px-3 py-1.5 rounded-md font-semibold transition bg-amber-600 text-white shadow">
+                    <i class="fa-solid fa-fire mr-1"></i> 가열 곡선
+                </button>
+                <button id="modeCoolingBtn" onclick="switchMode('cooling')" class="px-3 py-1.5 rounded-md font-semibold transition text-slate-400 hover:text-white">
+                    <i class="fa-solid fa-snowflake mr-1"></i> 냉각 곡선
+                </button>
+            </div>
+
+            <!-- Speed Control -->
+            <div class="flex items-center bg-slate-900/80 px-2 py-1 rounded-lg border border-slate-700 text-xs">
+                <span class="text-slate-400 mr-2 font-medium"><i class="fa-solid fa-gauge-high mr-1"></i>속도</span>
+                <select id="speedSelect" onchange="setSpeed(this.value)" class="bg-slate-800 text-slate-200 font-semibold rounded px-2 py-1 outline-none border border-slate-600">
+                    <option value="1">1x</option>
+                    <option value="2" selected>2x</option>
+                    <option value="4">4x</option>
+                    <option value="8">8x</option>
+                </select>
+            </div>
+
+            <!-- Fullscreen Button -->
+            <button onclick="toggleFullScreen()" class="p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 transition btn-shadow" title="전체화면">
+                <i class="fa-solid fa-expand text-base"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="max-w-7xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 md:gap-4 flex-1">
+        
+        <!-- Left Column: Experiment Display & Control -->
+        <section class="lg:col-span-5 bg-slate-800/80 rounded-xl border border-slate-700 p-3 md:p-4 flex flex-col justify-between relative shadow-inner min-h-[420px]">
+            <!-- Particle Speed Overlay HUD -->
+            <div class="absolute top-4 left-4 bg-slate-900/85 backdrop-blur px-3 py-1.5 rounded-lg border border-slate-700 text-xs z-10 flex items-center gap-2 shadow">
+                <i class="fa-solid fa-atom text-cyan-400 text-sm animate-spin-slow"></i>
+                <div>
+                    <span class="text-slate-400 block text-[10px] uppercase font-bold">입자 운동 속도</span>
+                    <span id="particleSpeedText" class="font-mono font-bold text-cyan-300">0%</span>
+                </div>
+            </div>
+
+            <!-- Simulation Canvas -->
+            <div class="relative w-full flex-1 min-h-[280px] flex items-center justify-center my-2">
+                <canvas id="simCanvas" class="w-full h-full rounded-lg"></canvas>
+            </div>
+
+            <!-- Controls Panel under Beaker -->
+            <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-700/80 flex flex-col gap-2">
+                <!-- Flame Power Control -->
+                <div id="flameControlBox" class="flex items-center justify-between bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+                    <span class="text-xs font-semibold text-amber-400 flex items-center gap-1">
+                        <i class="fa-solid fa-fire"></i> 화력 조절
+                    </span>
+                    <div class="flex items-center space-x-2 w-3/5">
+                        <span class="text-[11px] text-slate-400">약하게</span>
+                        <input type="range" id="flameSlider" min="1" max="5" value="3" oninput="updateFlamePower(this.value)" class="w-full accent-amber-500 cursor-pointer">
+                        <span class="text-[11px] text-slate-400">세게</span>
+                    </div>
+                </div>
+
+                <!-- Water Amount Control (Cooling Mode) -->
+                <div id="waterAmountControlBox" style="display: none;" class="items-center justify-between bg-slate-800/80 p-2 rounded-lg border border-slate-700">
+                    <span class="text-xs font-semibold text-cyan-400 flex items-center gap-1">
+                        <i class="fa-solid fa-flask"></i> 물의 양 조절
+                    </span>
+                    <div class="flex items-center space-x-2 w-3/5">
+                        <span class="text-[11px] text-slate-400">적게</span>
+                        <input type="range" id="waterAmountSlider" min="1" max="5" value="3" oninput="updateWaterAmount(this.value)" class="w-full accent-cyan-500 cursor-pointer">
+                        <span class="text-[11px] text-slate-400">많게</span>
+                    </div>
+                </div>
+
+                <!-- Simulation Action Buttons -->
+                <div class="grid grid-cols-4 gap-2">
+                    <button id="startBtn" onclick="toggleStart()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-1 rounded-lg text-xs md:text-sm btn-shadow flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-play"></i> <span id="startBtnText">가열하기</span>
+                    </button>
+                    <button id="pauseBtn" onclick="pauseSimulation()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2 px-1 rounded-lg text-xs md:text-sm btn-shadow flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-pause"></i> <span>일시멈춤</span>
+                    </button>
+                    <button onclick="resetCurrentRun()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2 px-1 rounded-lg text-xs md:text-sm btn-shadow flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-rotate-left"></i> <span>다시하기</span>
+                    </button>
+                    <button onclick="clearAllTraces()" class="bg-rose-700 hover:bg-rose-600 text-white font-bold py-2 px-1 rounded-lg text-xs md:text-sm btn-shadow flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-trash-can"></i> <span>모두지우기</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Column: Real-time Graph & Info -->
+        <section class="lg:col-span-7 bg-slate-800/80 rounded-xl border border-slate-700 p-3 md:p-4 flex flex-col justify-between shadow-inner min-h-[420px]">
+            <!-- Graph Header -->
+            <div class="flex justify-between items-center mb-2">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-chart-line text-cyan-400"></i>
+                    <h2 class="text-sm md:text-base font-bold text-slate-200" id="graphTitle">시간 - 온도 변화 그래프</h2>
+                </div>
+                <div class="text-xs text-slate-400 font-mono">
+                    경과 시간: <span id="timeDisplay" class="text-amber-400 font-bold">0.0</span> 초 | 
+                    현재 온도: <span id="tempDisplay" class="text-cyan-400 font-bold"> -20.0 °C</span>
+                </div>
+            </div>
+
+            <!-- Graph Canvas -->
+            <div class="relative w-full flex-1 min-h-[260px] bg-slate-900 rounded-lg border border-slate-700 overflow-hidden">
+                <canvas id="graphCanvas" class="w-full h-full"></canvas>
+            </div>
+
+            <!-- Status Indicator Footer -->
+            <div class="mt-3 bg-slate-900/90 p-3 rounded-xl border border-slate-700 text-xs flex flex-col md:flex-row justify-between items-center gap-2">
+                <div class="flex items-center space-x-2">
+                    <span class="px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 font-bold border border-blue-700/50" id="phaseTag">고체 (얼음)</span>
+                    <span class="text-slate-300" id="phaseDesc">온도가 상승하면서 얼음 입자의 진동이 격렬해집니다.</span>
+                </div>
+                <div class="text-slate-400 text-[11px] flex items-center gap-2">
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block"></span>현재실험</span>
+                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-500 inline-block"></span>이전기록</span>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // Global Simulation State Variables
+        let currentMode = 'heating'; // 'heating' or 'cooling'
+        let isRunning = false;
+        let simTime = 0;
+        let currentTemp = -20.0; // Start temp for heating: -20°C, cooling: 40°C
+        let powerFactor = 1.0; // Flame slider power multiplier
+        let waterAmountFactor = 1.0; // Water amount factor (0.5 ~ 1.5)
+        let speedMultiplier = 2; // Simulation speed factor
+        let waterVolume = 1.0; // Water volume ratio (1.0 -> 0.0 during boiling)
+
+        // Duration Accumulators for Phase Transitions
+        let meltTime = 0;
+        const meltDuration = 6.0; // Total time needed for complete melting
+        let boilTime = 0;
+        const boilDuration = 8.0; // Total time needed for complete boiling
+        let freezeTime = 0;
+        const baseFreezeDuration = 22.0; // Base freezing time (22s at normal amount)
+        let freezeDuration = 22.0; // Dynamic freezing time based on water amount
+
+        // History Traces for Multi-run Comparison
+        let historyTraces = [];
+        let currentTrace = [];
+
+        // Particles Definition (4 rows x 5 cols = 20 particles)
+        const cols = 5;
+        const rows = 4;
+        let particles = [];
+
+        function initParticles() {
+            particles = [];
+            let index = 0;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    particles.push({
+                        id: index,
+                        gridR: r,
+                        gridC: c,
+                        x: 0,
+                        y: 0,
+                        vx: (Math.random() - 0.5) * 2,
+                        vy: (Math.random() - 0.5) * 2,
+                        isTracer: (r === 1 && c === 2), // Highlighted middle tracer particle
+                        isMelted: false // Dynamically unlocks during melting!
+                    });
+                    index++;
+                }
+            }
+        }
+        initParticles();
+
+        // Canvas Setup
+        const simCanvas = document.getElementById('simCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const graphCanvas = document.getElementById('graphCanvas');
+        const graphCtx = graphCanvas.getContext('2d');
+
+        function resizeCanvases() {
+            const simRect = simCanvas.parentElement.getBoundingClientRect();
+            simCanvas.width = simRect.width;
+            simCanvas.height = simRect.height;
+
+            const graphRect = graphCanvas.parentElement.getBoundingClientRect();
+            graphCanvas.width = graphRect.width;
+            graphCanvas.height = graphRect.height;
+
+            drawSimulation();
+            drawGraph();
+        }
+        window.addEventListener('resize', resizeCanvases);
+
+        function switchMode(mode) {
+            if (currentMode === mode) return;
+            currentMode = mode;
+            
+            const heatingBtn = document.getElementById('modeHeatingBtn');
+            const coolingBtn = document.getElementById('modeCoolingBtn');
+            const flameBox = document.getElementById('flameControlBox');
+            const waterBox = document.getElementById('waterAmountControlBox');
+            const appTitle = document.getElementById('appTitle');
+
+            if (mode === 'heating') {
+                heatingBtn.className = "px-3 py-1.5 rounded-md font-semibold transition bg-amber-600 text-white shadow";
+                coolingBtn.className = "px-3 py-1.5 rounded-md font-semibold transition text-slate-400 hover:text-white";
+                flameBox.style.display = "flex";
+                waterBox.style.display = "none";
+                appTitle.innerText = "물의 가열곡선 가상실험실";
+            } else {
+                coolingBtn.className = "px-3 py-1.5 rounded-md font-semibold transition bg-cyan-600 text-white shadow";
+                heatingBtn.className = "px-3 py-1.5 rounded-md font-semibold transition text-slate-400 hover:text-white";
+                flameBox.style.display = "none";
+                waterBox.style.display = "flex";
+                appTitle.innerText = "물의 냉각곡선 가상실험실";
+            }
+
+            resetCurrentRun();
+        }
+
+        function updateFlamePower(val) {
+            powerFactor = 0.5 + (parseInt(val) - 1) * 0.375;
+        }
+
+        function updateWaterAmount(val) {
+            waterAmountFactor = 0.5 + (parseInt(val) - 1) * 0.25; // 1: 0.5, 3: 1.0, 5: 1.5
+            freezeDuration = baseFreezeDuration * waterAmountFactor;
+            if (!isRunning) {
+                drawSimulation();
+            }
+        }
+
+        function setSpeed(val) {
+            speedMultiplier = parseInt(val);
+        }
+
+        function toggleStart() {
+            if (!isRunning) {
+                isRunning = true;
+                document.getElementById('startBtn').classList.replace('bg-emerald-600', 'bg-amber-600');
+                document.getElementById('startBtn').classList.replace('hover:bg-emerald-500', 'hover:bg-amber-500');
+                document.getElementById('startBtnText').innerText = "실행 중...";
+            }
+        }
+
+        function pauseSimulation() {
+            isRunning = false;
+            document.getElementById('startBtn').classList.replace('bg-amber-600', 'bg-emerald-600');
+            document.getElementById('startBtn').classList.replace('hover:bg-amber-500', 'hover:bg-emerald-500');
+            document.getElementById('startBtnText').innerText = currentMode === 'heating' ? "가열하기" : "냉각하기";
+        }
+
+        function resetCurrentRun() {
+            pauseSimulation();
+            if (currentTrace.length > 0) {
+                historyTraces.push([...currentTrace]);
+                currentTrace = [];
+            }
+            simTime = 0;
+            waterVolume = 1.0;
+            meltTime = 0;
+            boilTime = 0;
+            freezeTime = 0;
+            freezeDuration = baseFreezeDuration * waterAmountFactor;
+
+            if (currentMode === 'heating') {
+                currentTemp = -20.0;
+            } else {
+                currentTemp = 40.0;
+            }
+            initParticles();
+            drawSimulation();
+            drawGraph();
+            updateStatusUI();
+        }
+
+        function clearAllTraces() {
+            historyTraces = [];
+            resetCurrentRun();
+        }
+
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+            }
+        }
+
+        function updatePhysics() {
+            if (!isRunning) return;
+
+            const dt = 0.05 * speedMultiplier;
+            simTime += dt;
+
+            if (currentMode === 'heating') {
+                // HEATING CURVE LOGIC
+                if (currentTemp < 0.0) {
+                    // 1. Solid Ice Heating (-20°C -> 0°C)
+                    currentTemp += 1.8 * powerFactor * dt;
+                    if (currentTemp >= 0.0) currentTemp = 0.0;
+
+                } else if (currentTemp === 0.0 && meltTime < meltDuration) {
+                    // 2. Melting Plateau (0°C): Solid -> Liquid gradual transition
+                    meltTime += dt * powerFactor;
+
+                    // Unlocking particles sequentially based on melt progress
+                    const meltRatio = Math.min(1.0, meltTime / meltDuration);
+                    const meltedParticleCount = Math.floor(meltRatio * particles.length);
+                    
+                    particles.forEach((p, idx) => {
+                        if (idx < meltedParticleCount) {
+                            p.isMelted = true;
+                        }
+                    });
+
+                    if (meltTime >= meltDuration) {
+                        currentTemp = 0.1; // Finished melting!
+                        particles.forEach(p => p.isMelted = true);
+                    }
+
+                } else if (currentTemp > 0.0 && currentTemp < 100.0) {
+                    // 3. Liquid Water Heating (0°C -> 100°C) - Fast heating speed
+                    currentTemp += 2.8 * powerFactor * dt;
+                    if (currentTemp >= 100.0) currentTemp = 100.0;
+
+                } else if (currentTemp === 100.0 && waterVolume > 0) {
+                    // 4. Boiling / Vaporization Plateau (100°C): Liquid -> Gas (water level drops)
+                    boilTime += dt * powerFactor;
+                    waterVolume = Math.max(0, 1.0 - (boilTime / boilDuration));
+
+                    if (waterVolume <= 0) {
+                        currentTemp = 100.1; // All converted to gas steam!
+                    }
+
+                } else if (currentTemp >= 100.1) {
+                    // 5. Steam / Gas Heating (100°C -> CONTINUOUSLY RISING past 130°C)
+                    currentTemp += 2.5 * powerFactor * dt; // Temperature keeps rising!
+                }
+            } else {
+                // COOLING CURVE LOGIC (Starts at 40°C, affected by waterAmountFactor)
+                if (currentTemp > 0.0) {
+                    // 1. Liquid Water Cooling (40°C -> 0°C)
+                    currentTemp -= (1.2 / waterAmountFactor) * dt;
+                    if (currentTemp <= 0.0) currentTemp = 0.0;
+
+                } else if (currentTemp === 0.0 && freezeTime < freezeDuration) {
+                    // 2. Freezing Plateau (0°C): Liquid -> Solid gradual freezing
+                    freezeTime += dt;
+                    const freezeRatio = Math.min(1.0, freezeTime / freezeDuration);
+                    const unfrozenCount = Math.floor((1.0 - freezeRatio) * particles.length);
+
+                    particles.forEach((p, idx) => {
+                        p.isMelted = (idx < unfrozenCount);
+                    });
+
+                    if (freezeTime >= freezeDuration) {
+                        currentTemp = -0.1;
+                        particles.forEach(p => p.isMelted = false);
+                    }
+
+                } else if (currentTemp < 0.0) {
+                    // 3. Ice Solid Cooling (0°C -> Continuously dropping down to -30°C and auto-stop)
+                    currentTemp -= (1.0 / waterAmountFactor) * dt;
+                    if (currentTemp <= -30.0) {
+                        currentTemp = -30.0;
+                        pauseSimulation();
+                    }
+                }
+            }
+
+            // Record Trace for Graph
+            currentTrace.push({ time: simTime, temp: currentTemp });
+            updateStatusUI();
+        }
+
+        function updateStatusUI() {
+            document.getElementById('timeDisplay').innerText = simTime.toFixed(1);
+            document.getElementById('tempDisplay').innerText = `${currentTemp.toFixed(1)} °C`;
+
+            const phaseTag = document.getElementById('phaseTag');
+            const phaseDesc = document.getElementById('phaseDesc');
+
+            let speedPct = 0;
+
+            if (currentTemp < 0.0) {
+                phaseTag.innerText = "고체 (얼음)";
+                phaseTag.className = "px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 font-bold border border-blue-700/50";
+                phaseDesc.innerText = "입자들이 규칙적으로 배열되어 제자리에서 미세하게 진동하며 온도가 지속적으로 낮아집니다.";
+                speedPct = Math.max(0, Math.round(10 + (currentTemp + 30) * 0.25));
+
+            } else if (currentTemp === 0.0) {
+                if (currentMode === 'heating') {
+                    const meltPct = Math.round(Math.min(100, (meltTime / meltDuration) * 100));
+                    phaseTag.innerText = `상태 변화 (융해 ${meltPct}%)`;
+                    phaseTag.className = "px-2 py-0.5 rounded bg-amber-900/60 text-amber-300 font-bold border border-amber-700/50";
+                    phaseDesc.innerText = "얼음이 서서히 물로 녹고 있습니다. 얼음 입자가 무작위 물 입자로 끊임없이 녹아 나옵니다.";
+                } else {
+                    const freezePct = Math.round(Math.min(100, (freezeTime / freezeDuration) * 100));
+                    phaseTag.innerText = `상태 변화 (응고 ${freezePct}%)`;
+                    phaseTag.className = "px-2 py-0.5 rounded bg-cyan-900/60 text-cyan-300 font-bold border border-cyan-700/50";
+                    phaseDesc.innerText = "물이 서서히 얼음으로 변하고 있습니다. 방출되는 열로 인해 어는점(0°C)이 유지됩니다.";
+                }
+                speedPct = 25;
+
+            } else if (currentTemp > 0.0 && currentTemp < 100.0) {
+                phaseTag.innerText = "액체 (물)";
+                phaseTag.className = "px-2 py-0.5 rounded bg-teal-900/60 text-teal-300 font-bold border border-teal-700/50";
+                phaseDesc.innerText = "온도가 상승함에 따라 물 입자들의 무작위 운동 속도가 점차 빨라집니다.";
+                speedPct = Math.round(25 + (currentTemp / 100) * 55);
+
+            } else if (currentTemp === 100.0 && waterVolume > 0) {
+                const boilPct = Math.round((1.0 - waterVolume) * 100);
+                phaseTag.innerText = `상태 변화 (기화 / 끓음 ${boilPct}%)`;
+                phaseTag.className = "px-2 py-0.5 rounded bg-rose-900/60 text-rose-300 font-bold border border-rose-700/50";
+                phaseDesc.innerText = "물이 100°C에서 수증기로 활발히 상태 변화하며 수면이 점점 줄어듭니다.";
+                speedPct = 90;
+
+            } else { // currentTemp >= 100.1 (Gas Steam Phase)
+                phaseTag.innerText = "기체 (수증기)";
+                phaseTag.className = "px-2 py-0.5 rounded bg-purple-900/60 text-purple-300 font-bold border border-purple-700/50";
+                phaseDesc.innerText = "모두 수증기로 변한 후, 계속 공급되는 열에 의해 수증기 온도가 지속 상승합니다.";
+                speedPct = 100;
+            }
+
+            document.getElementById('particleSpeedText').innerText = `${speedPct}%`;
+        }
+
+        function drawSimulation() {
+            const w = simCanvas.width;
+            const h = simCanvas.height;
+            simCtx.clearRect(0, 0, w, h);
+
+            if (w === 0 || h === 0) return;
+
+            const cx = w * 0.42; // Center X of Beaker
+            const beakerW = Math.min(w * 0.48, 180);
+            const beakerH = beakerW * 1.1;
+            const beakerY = h * 0.58 - beakerH / 2;
+
+            // 1. Alcohol Lamp & Flame (Heating Mode Only)
+            const lampY = beakerY + beakerH + 35;
+            if (currentMode === 'heating') {
+                const flamePower = isRunning ? powerFactor : 0.2;
+                const flameH = 25 * flamePower + Math.sin(Date.now() * 0.01) * 3;
+                
+                // Outer Flame
+                simCtx.fillStyle = "rgba(245, 158, 11, 0.85)";
+                simCtx.beginPath();
+                simCtx.moveTo(cx - 12 * flamePower, lampY - 10);
+                simCtx.quadraticCurveTo(cx, lampY - 10 - flameH * 1.3, cx + 12 * flamePower, lampY - 10);
+                simCtx.fill();
+
+                // Inner Flame
+                simCtx.fillStyle = "rgba(239, 68, 68, 0.95)";
+                simCtx.beginPath();
+                simCtx.moveTo(cx - 6 * flamePower, lampY - 10);
+                simCtx.quadraticCurveTo(cx, lampY - 10 - flameH * 0.8, cx + 6 * flamePower, lampY - 10);
+                simCtx.fill();
+            }
+
+            // Lamp Body
+            simCtx.fillStyle = "#64748b";
+            simCtx.fillRect(cx - 15, lampY - 10, 30, 10);
+            simCtx.fillStyle = "#475569";
+            simCtx.beginPath();
+            simCtx.ellipse(cx, lampY + 10, 25, 12, 0, 0, Math.PI * 2);
+            simCtx.fill();
+
+            // 2. Liquid / Solid Container Fill Area
+            const baseFillRatio = currentMode === 'cooling' ? (0.45 * waterAmountFactor) : 0.65;
+            const fillH = (beakerH * baseFillRatio) * waterVolume;
+            const fillY = beakerY + beakerH - fillH - 4;
+
+            if (waterVolume > 0) {
+                // Liquid Water Base Fill
+                simCtx.fillStyle = "rgba(186, 230, 253, 0.45)";
+                simCtx.fillRect(cx - beakerW / 2 + 4, fillY, beakerW - 8, fillH);
+
+                // Gradual Melting Ice Overlay
+                if (currentTemp <= 0.0 && currentMode === 'heating') {
+                    const meltRatio = (currentTemp === 0.0) ? Math.min(1.0, meltTime / meltDuration) : 0;
+                    const iceHeight = fillH * (1.0 - meltRatio);
+
+                    if (iceHeight > 0) {
+                        simCtx.fillStyle = "rgba(186, 230, 253, 0.55)";
+                        simCtx.fillRect(cx - beakerW / 2 + 6, beakerY + beakerH - iceHeight - 4, beakerW - 12, iceHeight);
+                        simCtx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+                        simCtx.lineWidth = 1.5;
+                        simCtx.strokeRect(cx - beakerW / 2 + 6, beakerY + beakerH - iceHeight - 4, beakerW - 12, iceHeight);
+                    }
+                }
+            }
+
+            // Boiling Bubbles & Steam Wisps
+            if (currentTemp >= 100.0 && isRunning) {
+                if (waterVolume > 0) {
+                    simCtx.fillStyle = "rgba(255, 255, 255, 0.7)";
+                    for (let i = 0; i < 6; i++) {
+                        const bx = cx - beakerW / 3 + Math.random() * (beakerW * 0.66);
+                        const by = fillY + Math.random() * fillH;
+                        const br = 2 + Math.random() * 4;
+                        simCtx.beginPath();
+                        simCtx.arc(bx, by, br, 0, Math.PI * 2);
+                        simCtx.fill();
+                    }
+                }
+
+                // Steam Wisps
+                simCtx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+                simCtx.lineWidth = 2;
+                for (let i = 0; i < 5; i++) {
+                    const sx = cx - beakerW / 3 + i * (beakerW / 5);
+                    const sy = beakerY - (simTime * 30 + i * 12) % 60;
+                    simCtx.beginPath();
+                    simCtx.moveTo(sx, sy);
+                    simCtx.quadraticCurveTo(sx + 6, sy - 12, sx, sy - 24);
+                    simCtx.stroke();
+                }
+            }
+
+            // 3. Beaker Outline
+            simCtx.strokeStyle = "#e2e8f0";
+            simCtx.lineWidth = 3;
+            simCtx.beginPath();
+            simCtx.moveTo(cx - beakerW / 2, beakerY);
+            simCtx.lineTo(cx - beakerW / 2, beakerY + beakerH);
+            simCtx.lineTo(cx + beakerW / 2, beakerY + beakerH);
+            simCtx.lineTo(cx + beakerW / 2, beakerY);
+            simCtx.stroke();
+
+            // 4. Particle Physics & Rendering
+            const pSpeed = (currentTemp < 0.0) ? 0.3 : (0.5 + (currentTemp / 100) * 3.8);
+
+            const minX = cx - beakerW / 2 + 12;
+            const maxX = cx + beakerW / 2 - 12;
+
+            const isGasPhase = (waterVolume <= 0 || currentTemp >= 100.1);
+            const minY = isGasPhase ? (beakerY - 20) : (fillY + 10); // Extends upward for gas particles!
+            const maxY = beakerY + beakerH - 12;
+
+            particles.forEach((p) => {
+                const isParticleMelted = (currentTemp > 0.0) || p.isMelted || isGasPhase;
+
+                if (!isParticleMelted) {
+                    // Solid Grid Vibration (Locked in ice crystal lattice)
+                    const cellW = (beakerW - 24) / cols;
+                    const cellH = (fillH - 16) / rows;
+                    const homeX = minX + p.gridC * cellW + cellW / 2;
+                    const homeY = fillY + 8 + p.gridR * cellH + cellH / 2;
+
+                    p.x = homeX + (Math.random() - 0.5) * 2;
+                    p.y = homeY + (Math.random() - 0.5) * 2;
+                } else {
+                    // Liquid / Gas Motion
+                    p.x += p.vx * pSpeed;
+                    p.y += p.vy * pSpeed;
+
+                    if (isGasPhase) {
+                        p.y -= 0.8 * pSpeed; // Strong upward gas lift!
+                    }
+
+                    // Boundary Bouncing
+                    if (p.x < minX) { p.x = minX; p.vx *= -1; }
+                    if (p.x > maxX) { p.x = maxX; p.vx *= -1; }
+                    if (p.y < minY) { 
+                        p.y = minY; 
+                        p.vy *= -1; 
+                        if (isGasPhase) p.y = maxY - 10; // Recycle gas particle to bottom
+                    }
+                    if (p.y > maxY) { p.y = maxY; p.vy *= -1; }
+                }
+
+                // Render Particles
+                simCtx.fillStyle = p.isTracer ? "#2563eb" : (isGasPhase ? "#a855f7" : (isParticleMelted ? "#3b82f6" : "#60a5fa"));
+                simCtx.beginPath();
+                simCtx.arc(p.x, p.y, p.isTracer ? 6 : 4.5, 0, Math.PI * 2);
+                simCtx.fill();
+
+                if (p.isTracer) {
+                    simCtx.strokeStyle = "#ffffff";
+                    simCtx.lineWidth = 1.5;
+                    simCtx.stroke();
+                }
+            });
+
+            // 5. Thermometer (Right Side)
+            const thermX = cx + beakerW / 2 + 25;
+            const thermY = beakerY - 10;
+            const thermH = beakerH + 20;
+
+            // Tube
+            simCtx.fillStyle = "rgba(255, 255, 255, 0.2)";
+            simCtx.strokeStyle = "#cbd5e1";
+            simCtx.lineWidth = 2;
+            simCtx.beginPath();
+            simCtx.roundRect(thermX - 5, thermY, 10, thermH, 5);
+            simCtx.fill();
+            simCtx.stroke();
+
+            // Bulb
+            simCtx.fillStyle = "#ef4444";
+            simCtx.beginPath();
+            simCtx.arc(thermX, thermY + thermH + 6, 10, 0, Math.PI * 2);
+            simCtx.fill();
+
+            // Liquid Level Column (-30°C to 130°C)
+            const tempClamped = Math.max(-30, Math.min(130, currentTemp));
+            const mercuryRatio = (tempClamped + 30) / 160;
+            const mercuryH = thermH * mercuryRatio;
+
+            simCtx.fillStyle = "#ef4444";
+            simCtx.fillRect(thermX - 2.5, thermY + thermH - mercuryH, 5, mercuryH);
+        }
+
+        function drawGraph() {
+            const w = graphCanvas.width;
+            const h = graphCanvas.height;
+            graphCtx.clearRect(0, 0, w, h);
+
+            if (w === 0 || h === 0) return;
+
+            const padL = 45;
+            const padR = 20;
+            const padT = 20;
+            const padB = 35;
+
+            const graphW = w - padL - padR;
+            const graphH = h - padT - padB;
+
+            // Background Fill
+            graphCtx.fillStyle = "#0f172a";
+            graphCtx.fillRect(padL, padT, graphW, graphH);
+
+            const maxTime = Math.max(60, simTime);
+            const minTemp = -30;
+            const maxTemp = 130;
+
+            function getX(t) { return padL + (t / maxTime) * graphW; }
+            function getY(temp) { return padT + graphH - ((temp - minTemp) / (maxTemp - minTemp)) * graphH; }
+
+            // Grid Lines & Axis Labels
+            graphCtx.strokeStyle = "rgba(51, 65, 85, 0.6)";
+            graphCtx.lineWidth = 1;
+            graphCtx.fillStyle = "#94a3b8";
+            graphCtx.font = "10px sans-serif";
+            graphCtx.textAlign = "right";
+
+            // Y-Axis Marks
+            const tempMarks = [-20, 0, 20, 40, 60, 80, 100, 120];
+            tempMarks.forEach(t => {
+                const y = getY(t);
+                graphCtx.beginPath();
+                graphCtx.moveTo(padL, y);
+                graphCtx.lineTo(padL + graphW, y);
+                graphCtx.stroke();
+                graphCtx.fillText(`${t}°C`, padL - 6, y + 3);
+            });
+
+            // 0°C and 100°C Reference Guidelines (Dashed)
+            graphCtx.setLineDash([4, 4]);
+            graphCtx.strokeStyle = "rgba(245, 158, 11, 0.4)";
+            [0, 100].forEach(t => {
+                const y = getY(t);
+                graphCtx.beginPath();
+                graphCtx.moveTo(padL, y);
+                graphCtx.lineTo(padL + graphW, y);
+                graphCtx.stroke();
+            });
+            graphCtx.setLineDash([]);
+
+            // X-Axis Marks
+            graphCtx.textAlign = "center";
+            const timeStep = 10;
+            for (let t = 0; t <= maxTime; t += timeStep) {
+                const x = getX(t);
+                graphCtx.beginPath();
+                graphCtx.moveTo(x, padT);
+                graphCtx.lineTo(x, padT + graphH);
+                graphCtx.stroke();
+                graphCtx.fillText(`${t}초`, x, padT + graphH + 15);
+            }
+
+            // Draw Past Comparison Traces
+            historyTraces.forEach(trace => {
+                if (trace.length < 2) return;
+                graphCtx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+                graphCtx.lineWidth = 2;
+                graphCtx.beginPath();
+                trace.forEach((pt, i) => {
+                    const x = getX(pt.time);
+                    const y = getY(pt.temp);
+                    if (i === 0) graphCtx.moveTo(x, y);
+                    else graphCtx.lineTo(x, y);
+                });
+                graphCtx.stroke();
+            });
+
+            // Draw Active Live Trace
+            if (currentTrace.length > 1) {
+                graphCtx.strokeStyle = "#38bdf8";
+                graphCtx.lineWidth = 3.5;
+                graphCtx.beginPath();
+                currentTrace.forEach((pt, i) => {
+                    const x = getX(pt.time);
+                    const y = getY(pt.temp);
+                    if (i === 0) graphCtx.moveTo(x, y);
+                    else graphCtx.lineTo(x, y);
+                });
+                graphCtx.stroke();
+
+                // Live Point Pulse Indicator
+                const lastPt = currentTrace[currentTrace.length - 1];
+                const cx = getX(lastPt.time);
+                const cy = getY(lastPt.temp);
+
+                graphCtx.fillStyle = "#38bdf8";
+                graphCtx.beginPath();
+                graphCtx.arc(cx, cy, 5, 0, Math.PI * 2);
+                graphCtx.fill();
+
+                graphCtx.strokeStyle = "#ffffff";
+                graphCtx.lineWidth = 2;
+                graphCtx.stroke();
+            }
+        }
+
+        function animLoop() {
+            updatePhysics();
+            drawSimulation();
+            drawGraph();
+            requestAnimationFrame(animLoop);
+        }
+
+        window.onload = function() {
+            resizeCanvases();
+            resetCurrentRun();
+            animLoop();
+        };
+    </script>
+</body>
+</html>
